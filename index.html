@@ -1,0 +1,2187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carbon Cycle Interactive Explorer (SNC1W)</title>
+  <style>
+    /* =========================================================================
+       DESIGN TOKENS & FULL-VIEWPORT LAYOUT (100% Offline, Zero Dependencies)
+       ========================================================================= */
+    :root {
+      --bg: #E2E8F0;
+      --surface: #FFFFFF;
+      --surface-soft: #F8FAFC;
+      --slate-dark: #0F172A;
+      --slate-mid: #1E293B;
+      --text: #0F172A;
+      --text-muted: #475569;
+      --border: #CBD5E1;
+
+      --atmo: #4F46E5;
+      --atmo-bg: #EEF2FF;
+      --bio: #059669;
+      --bio-bg: #ECFDF5;
+      --hydro: #0284C7;
+      --hydro-bg: #F0F9FF;
+      --litho: #D97706;
+      --litho-bg: #FFFBEB;
+      --human: #DC2626;
+      --human-bg: #FEF2F2;
+      --gold: #F59E0B;
+      --cyan: #06B6D4;
+
+      --topbar-h: 54px;
+      --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* =========================================================================
+       TOP NAVIGATION BAR (3 CLEAN TABS)
+       ========================================================================= */
+    .topbar {
+      height: var(--topbar-h);
+      min-height: var(--topbar-h);
+      background: var(--slate-dark);
+      color: #F8FAFC;
+      padding: 0 1.1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      z-index: 50;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.25);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-weight: 800;
+      font-size: 0.96rem;
+      white-space: nowrap;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0EA5E9, #F59E0B);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 0.9rem;
+      box-shadow: 0 0 0 2px rgba(255,255,255,0.2);
+    }
+
+    .course-pill {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #38BDF8;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      padding: 0.12rem 0.5rem;
+      border-radius: 999px;
+    }
+
+    .mode-pills {
+      display: flex;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 0.22rem;
+      border-radius: 999px;
+      gap: 0.22rem;
+      overflow-x: auto;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      padding: 0.42rem 0.95rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #CBD5E1;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+      font-family: var(--font);
+    }
+
+    .mode-btn:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.1); }
+    .mode-btn.active {
+      background: #FFFFFF;
+      color: var(--slate-dark);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    }
+
+    /* =========================================================================
+       MAIN STAGE (~78-82% VIEWPORT HEIGHT FOR DIAGRAMS)
+       ========================================================================= */
+    .stage-container {
+      flex: 1;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+      background: #CBD5E1;
+    }
+
+    .diagram-viewport {
+      flex: 1;
+      position: relative;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: #0F172A;
+      cursor: grab;
+    }
+    .diagram-viewport:active { cursor: grabbing; }
+
+    .diagram-viewport svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      user-select: none;
+      touch-action: none;
+    }
+
+    /* Floating Zoom Toolbar (Top-Right of Canvas) */
+    .zoom-toolbar {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 0.32rem;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(6px);
+      padding: 0.34rem 0.48rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
+      color: #F8FAFC;
+    }
+
+    .zoom-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.14);
+      color: #FFFFFF;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s ease;
+    }
+    .zoom-btn:hover { background: rgba(255, 255, 255, 0.28); }
+
+    .zoom-fit-btn {
+      padding: 0 0.7rem;
+      height: 30px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(56, 189, 248, 0.24);
+      color: #BAE6FD;
+      font-size: 0.75rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .zoom-fit-btn:hover { background: rgba(56, 189, 248, 0.42); color: #FFF; }
+
+    .zoom-readout {
+      font-size: 0.76rem;
+      font-weight: 800;
+      min-width: 46px;
+      text-align: center;
+      color: #FDE047;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Floating Top-Left Control Bar (Pathway Explorer) */
+    .floating-hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(6px);
+      padding: 0.42rem 0.65rem;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+      max-width: calc(100% - 250px);
+    }
+    .floating-hud.visible { display: flex; }
+
+    /* Toast Notification (Non-adjacent click warning) */
+    .toast {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 45;
+      background: rgba(15, 23, 42, 0.94);
+      color: #F8FAFC;
+      padding: 0.55rem 1.05rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      white-space: nowrap;
+      max-width: 92%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Worksheet Missions Dropdown Panel */
+    .missions-popover {
+      position: absolute;
+      top: 64px;
+      left: 12px;
+      z-index: 38;
+      width: 380px;
+      max-width: calc(100vw - 24px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .missions-popover.open { display: flex; }
+
+    .missions-head {
+      padding: 0.65rem 0.9rem;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      font-weight: 800;
+    }
+
+    .missions-list {
+      padding: 0.55rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      max-height: 52vh;
+      overflow-y: auto;
+    }
+
+    .mission-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.5rem 0.6rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      font-size: 0.78rem;
+      transition: all 0.2s ease;
+    }
+    .mission-item.done {
+      background: var(--bio-bg);
+      border-color: #6EE7B7;
+      color: #065F46;
+    }
+    .mission-check {
+      width: 20px;
+      height: 20px;
+      min-width: 20px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 0.72rem;
+      font-weight: 900;
+      background: #E2E8F0;
+      color: #475569;
+    }
+    .mission-item.done .mission-check {
+      background: var(--bio);
+      color: #FFF;
+    }
+
+    /* =========================================================================
+       TEXTBOOK 2.6 COLLAPSIBLE SIDE DRAWER (TAB 3 ONLY)
+       ========================================================================= */
+    .textbook-drawer {
+      width: 400px;
+      max-width: 44vw;
+      height: 100%;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: none;
+      flex-direction: column;
+      z-index: 35;
+      box-shadow: -6px 0 20px rgba(15, 23, 42, 0.08);
+      transition: width 0.25s ease;
+    }
+    .textbook-drawer.visible { display: flex; }
+    .textbook-drawer.collapsed { width: 0; overflow: hidden; border-left: none; }
+
+    .drawer-header {
+      padding: 0.72rem 0.95rem;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .sub-pills {
+      display: flex;
+      padding: 0.45rem 0.75rem;
+      gap: 0.35rem;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sub-pill-btn {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 0.38rem 0.4rem;
+      border-radius: 8px;
+      font-size: 0.73rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: var(--font);
+    }
+    .sub-pill-btn.active {
+      background: var(--atmo);
+      color: #FFFFFF;
+      border-color: var(--atmo);
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0.85rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      font-size: 0.84rem;
+    }
+
+    .drawer-toggle-fab {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      z-index: 32;
+      display: none;
+      padding: 0.48rem 0.95rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: var(--slate-dark);
+      color: #FFF;
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.26);
+    }
+    .drawer-toggle-fab.visible { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+    .note-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--atmo);
+      border-radius: 10px;
+      padding: 0.68rem 0.82rem;
+    }
+    .note-box h4 { font-size: 0.86rem; margin-bottom: 0.28rem; color: var(--slate-dark); }
+    .note-box p, .note-box li { font-size: 0.81rem; color: var(--text-muted); }
+    .note-box ul { padding-left: 1.15rem; margin-top: 0.25rem; display: flex; flex-direction: column; gap: 0.22rem; }
+
+    .drawer-footer {
+      padding: 0.7rem 0.95rem;
+      background: var(--surface-soft);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    /* Prominent Check Your Understanding CTA Button */
+    .btn-cyu {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.42rem;
+      padding: 0.36rem 0.88rem;
+      border-radius: 999px;
+      border: 1.5px solid #059669;
+      background: linear-gradient(135deg, #059669, #047857);
+      color: #FFFFFF;
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(5, 150, 105, 0.25);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      font-family: var(--font);
+    }
+    .btn-cyu:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(5, 150, 105, 0.36);
+    }
+    .cyu-pill-count {
+      background: rgba(255, 255, 255, 0.22);
+      padding: 0.12rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 800;
+    }
+
+    /* Check Your Understanding Pop-Up Modal */
+    .cyu-modal {
+      max-width: 720px;
+      width: 100%;
+      max-height: 88vh;
+    }
+    .cyu-progress-wrap {
+      padding: 0.65rem 1.1rem;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .cyu-bar-track {
+      height: 8px;
+      width: 100%;
+      background: #E2E8F0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .cyu-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #10B981, #059669);
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+    .cyu-tracker-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+    .cyu-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.32rem;
+    }
+    .cyu-q-pill {
+      padding: 0.22rem 0.58rem;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 0.73rem;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: var(--font);
+      transition: all 0.15s ease;
+    }
+    .cyu-q-pill.current {
+      border-color: var(--atmo);
+      box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.22);
+      color: var(--atmo);
+    }
+    .cyu-q-pill.mastered {
+      background: var(--bio-bg);
+      border-color: #10B981;
+      color: #065F46;
+    }
+    .cyu-q-pill.retry {
+      background: var(--litho-bg);
+      border-color: #F59E0B;
+      color: #92400E;
+    }
+
+    .cyu-question-text {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--slate-dark);
+      margin: 0.45rem 0 0.85rem;
+      line-height: 1.45;
+    }
+    .cyu-options {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .cyu-opt-btn {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.7rem 0.85rem;
+      border-radius: 12px;
+      border: 1.8px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: var(--font);
+      line-height: 1.4;
+    }
+    .cyu-opt-btn:hover:not(:disabled) {
+      background: var(--atmo-bg);
+      border-color: var(--atmo);
+    }
+    .cyu-opt-btn:disabled { cursor: default; }
+    .cyu-opt-letter {
+      width: 24px;
+      height: 24px;
+      min-width: 24px;
+      border-radius: 50%;
+      background: var(--surface-soft);
+      border: 1.5px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--slate-mid);
+    }
+    .cyu-opt-btn.opt-correct {
+      background: var(--bio-bg);
+      border-color: #10B981;
+      color: #065F46;
+    }
+    .cyu-opt-btn.opt-correct .cyu-opt-letter {
+      background: #10B981;
+      border-color: #10B981;
+      color: #FFFFFF;
+    }
+    .cyu-opt-btn.opt-wrong {
+      background: var(--human-bg);
+      border-color: #EF4444;
+      color: #991B1B;
+    }
+    .cyu-opt-btn.opt-wrong .cyu-opt-letter {
+      background: #EF4444;
+      border-color: #EF4444;
+      color: #FFFFFF;
+    }
+
+    .cyu-feedback {
+      margin-top: 0.85rem;
+      border-radius: 12px;
+      padding: 0.8rem 0.95rem;
+      font-size: 0.84rem;
+      line-height: 1.48;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .cyu-feedback.fb-correct {
+      background: var(--bio-bg);
+      border: 1.5px solid #6EE7B7;
+      color: #065F46;
+    }
+    .cyu-feedback.fb-wrong {
+      background: #FFF7ED;
+      border: 1.5px solid #FDBA74;
+      color: #7C2D12;
+    }
+    .fb-section-wrong {
+      background: #FEF2F2;
+      border-left: 4px solid #EF4444;
+      padding: 0.5rem 0.7rem;
+      border-radius: 6px;
+      color: #991B1B;
+    }
+    .fb-section-right {
+      background: #ECFDF5;
+      border-left: 4px solid #10B981;
+      padding: 0.5rem 0.7rem;
+      border-radius: 6px;
+      color: #065F46;
+    }
+    .cyu-complete-banner {
+      background: linear-gradient(135deg, #ECFDF5, #D1FAE5);
+      border: 2px solid #10B981;
+      border-radius: 14px;
+      padding: 1rem 1.15rem;
+      margin-bottom: 0.85rem;
+      color: #065F46;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+    .cyu-footer {
+      padding: 0.72rem 1.1rem;
+      background: var(--surface-soft);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    /* =========================================================================
+       COMPACT BOTTOM INFO DOCK (~14-18% HEIGHT)
+       ========================================================================= */
+    .bottom-dock {
+      background: var(--surface);
+      border-top: 3px solid var(--atmo);
+      padding: 0.62rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.38rem;
+      z-index: 40;
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+      max-height: 22vh;
+      overflow-y: auto;
+    }
+
+    .dock-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .dock-title-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .dock-title { font-size: 0.98rem; font-weight: 800; color: var(--text); }
+    .dock-body { font-size: 0.85rem; color: var(--text-muted); }
+
+    .dock-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .btn-group { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
+
+    /* Badges & Buttons */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.14rem 0.52rem;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .b-atmo  { background: var(--atmo-bg);  color: var(--atmo); }
+    .b-bio   { background: var(--bio-bg);   color: var(--bio); }
+    .b-hydro { background: var(--hydro-bg); color: var(--hydro); }
+    .b-litho { background: var(--litho-bg); color: var(--litho); }
+    .b-human { background: var(--human-bg); color: var(--human); }
+    .b-proc  { background: #ECFEFF; color: #0E7490; border: 1px solid #A5F3FC; }
+    .b-role  { background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.36rem 0.8rem;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: var(--font);
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-soft); border-color: #94A3B8; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--atmo); color: #FFF; border-color: var(--atmo); }
+    .btn-primary:hover:not(:disabled) { background: #4338CA; }
+    .btn-cyan { background: #ECFEFF; color: #0E7490; border-color: var(--cyan); }
+    .btn-cyan:hover:not(:disabled) { background: #CFFAFE; }
+    .btn-danger { background: var(--human-bg); color: #991B1B; border-color: #FCA5A5; }
+    .btn-danger:hover:not(:disabled) { background: #FEE2E2; }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    /* =========================================================================
+       SVG INTERACTIVE RESERVOIRS & PATHWAY ARROWS
+       ========================================================================= */
+    .res-node {
+      cursor: pointer;
+      transition: opacity 0.25s ease;
+    }
+    .res-node .node-inner {
+      transition: transform 0.2s ease;
+    }
+    .res-node.dimmed-node { opacity: 0.52; }
+    .res-node.dimmed-node:hover { opacity: 0.78; }
+
+    .node-halo {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 3;
+      transition: all 0.22s ease;
+    }
+    .res-node.active-node .node-halo {
+      stroke: var(--gold);
+      stroke-width: 5;
+      fill: rgba(245, 158, 11, 0.22);
+    }
+    .res-node.next-node .node-halo {
+      stroke: var(--cyan);
+      stroke-width: 4.5;
+      fill: rgba(6, 182, 212, 0.24);
+      animation: pulseCyan 1.4s ease-in-out infinite;
+    }
+    .res-node.next-node:hover .node-inner,
+    .res-node.next-node.hovered .node-inner {
+      transform: scale(1.09);
+    }
+    .res-node.next-node.hovered .node-halo {
+      stroke: #0284C7;
+      stroke-width: 6;
+      fill: rgba(14, 165, 233, 0.34);
+      animation: none;
+    }
+    @keyframes pulseCyan {
+      0%, 100% { stroke-opacity: 1; fill-opacity: 0.28; }
+      50% { stroke-opacity: 0.38; fill-opacity: 0.08; }
+    }
+
+    .node-pill {
+      fill: rgba(255, 255, 255, 0.96);
+      stroke: #94A3B8;
+      stroke-width: 1.5;
+      transition: all 0.2s ease;
+    }
+    .res-node.active-node .node-pill { fill: #FFFBEB; stroke: var(--gold); stroke-width: 2.6; }
+    .res-node.next-node .node-pill { fill: #ECFEFF; stroke: var(--cyan); stroke-width: 2.5; }
+    .res-node.next-node.hovered .node-pill { fill: #CFFAFE; stroke: #0284C7; stroke-width: 3; }
+
+    .node-label {
+      font-size: 12.5px;
+      font-weight: 800;
+      fill: #0F172A;
+      text-anchor: middle;
+      pointer-events: none;
+    }
+
+    /* Interactive Pathway Arrows */
+    .pathway-group {
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+    .pathway-group.dimmed { opacity: 0.28; }
+    .pathway-hit {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 22;
+      stroke-linecap: round;
+    }
+    .pathway-line {
+      fill: none;
+      stroke: #06B6D4;
+      stroke-width: 4;
+      stroke-dasharray: 10 6;
+      stroke-linecap: round;
+      animation: dashFlow 0.95s linear infinite;
+      transition: stroke 0.18s ease, stroke-width 0.18s ease;
+    }
+    .pathway-group.hovered .pathway-line {
+      stroke: #F59E0B;
+      stroke-width: 5.5;
+    }
+    .pathway-label-group {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+    .pathway-group.hovered .pathway-label-group {
+      opacity: 1;
+    }
+
+    .path-tour {
+      fill: none;
+      stroke: var(--gold);
+      stroke-width: 4.5;
+      stroke-dasharray: 9 6;
+      stroke-linecap: round;
+      animation: dashFlow 1s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes dashFlow { to { stroke-dashoffset: -32; } }
+
+    /* Figure 5 Textbook Interactive Boxes */
+    .fig5-item { cursor: pointer; transition: opacity 0.2s ease; }
+    .fig5-item:hover rect { filter: brightness(1.07); }
+    .fig5-item.selected rect { stroke: #F59E0B !important; stroke-width: 4.5 !important; }
+
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 0.3rem; }
+    .mini-table th, .mini-table td { border: 1px solid var(--border); padding: 0.38rem 0.55rem; text-align: left; }
+    .mini-table th { background: var(--surface-soft); font-weight: 800; }
+
+    /* =========================================================================
+       MODAL OVERLAY (MY PATH TABLE — GIZMO ACTIVITY A)
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.62);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 1rem;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 14px;
+      max-width: 820px;
+      width: 100%;
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.32);
+    }
+    .modal-head {
+      padding: 0.8rem 1.1rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .modal-body { padding: 0.9rem 1.1rem; overflow-y: auto; }
+
+    @media (max-width: 820px) {
+      .brand span:not(.course-pill) { display: none; }
+      .textbook-drawer { position: absolute; right: 0; top: 0; bottom: 0; width: 92vw; max-width: 92vw; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- =========================================================================
+         TOP NAVIGATION BAR
+         ========================================================================= -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">C</div>
+        <span>Carbon Cycle Interactive Explorer</span>
+        <span class="course-pill">SNC1W</span>
+      </div>
+    </header>
+
+    <!-- =========================================================================
+         MAIN FULL-HEIGHT DIAGRAM STAGE (~78-82% VIEWPORT)
+         ========================================================================= -->
+    <div class="stage-container">
+      <!-- PANORAMIC PATHWAY EXPLORER VIEWPORT -->
+      <div class="diagram-viewport" id="pano-viewport">
+        <!-- Floating Zoom Controls -->
+        <div class="zoom-toolbar">
+          <button class="zoom-btn" onclick="panoCam.zoomBy(1.3)" title="Zoom In">+</button>
+          <span class="zoom-readout" id="pano-zoom-pct">100%</span>
+          <button class="zoom-btn" onclick="panoCam.zoomBy(1/1.3)" title="Zoom Out">−</button>
+          <button class="zoom-fit-btn" onclick="panoCam.reset()" title="Reset / Fit View">Reset Fit</button>
+        </div>
+
+        <!-- Floating Top-Left Control Bar (Pathway Explorer) -->
+        <div class="floating-hud visible" id="explorer-hud">
+          <button class="btn" onclick="resetExplorer()" title="Reset Carbon Atom to Atmosphere">↻ Reset to Atmosphere</button>
+          <button class="btn" id="btn-undo" onclick="undoStep()" disabled title="Step Back One Move">↩ Step Back</button>
+          <button class="btn btn-cyan" onclick="openPathModal()">📋 My Path Table (<span id="step-count-badge">1</span>)</button>
+          <button class="btn btn-primary" onclick="toggleMissionsPopover()">🎯 Worksheet Missions (<span id="mission-count-badge">0/6</span>)</button>
+          <button class="btn-cyu" onclick="openCyuModal()">
+            <span>✅ Check Your Understanding</span>
+            <span class="cyu-pill-count" id="cyu-badge-top">0 / 8 Mastered</span>
+          </button>
+        </div>
+
+        <!-- Worksheet Missions Popover -->
+        <div class="missions-popover" id="missions-popover">
+          <div class="missions-head">
+            <span>🎯 SNC1W Gizmo Worksheet Missions</span>
+            <button class="btn" style="padding:0.18rem 0.55rem;" onclick="toggleMissionsPopover()">✕</button>
+          </div>
+          <div class="missions-list" id="missions-list"></div>
+        </div>
+
+        <!-- Gentle Guidance Toast -->
+        <div class="toast" id="toast-msg"></div>
+
+        <!-- PANORAMIC CARBON CYCLE SCENE SVG (1200 x 620, ALL 13 RESERVOIRS) -->
+        <svg id="pano-svg" viewBox="0 0 1200 620" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#38BDF8"/>
+              <stop offset="55%" stop-color="#BAE6FD"/>
+              <stop offset="100%" stop-color="#E0F2FE"/>
+            </linearGradient>
+            <linearGradient id="oceanGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0EA5E9"/>
+              <stop offset="45%" stop-color="#0284C7"/>
+              <stop offset="100%" stop-color="#0369A1"/>
+            </linearGradient>
+            <linearGradient id="soilGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#78350F"/>
+              <stop offset="100%" stop-color="#451A03"/>
+            </linearGradient>
+            <linearGradient id="rockGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#475569"/>
+              <stop offset="50%" stop-color="#334155"/>
+              <stop offset="100%" stop-color="#1E293B"/>
+            </linearGradient>
+            <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#06B6D4"/>
+            </marker>
+            <marker id="arrowGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#F59E0B"/>
+            </marker>
+          </defs>
+
+          <!-- 1. SKY / ATMOSPHERE -->
+          <rect x="0" y="0" width="1200" height="360" fill="url(#skyGrad)"/>
+          <circle cx="1115" cy="68" r="36" fill="#FDE047" opacity="0.92"/>
+          <circle cx="1115" cy="68" r="48" fill="#FEF08A" opacity="0.35"/>
+
+          <!-- Fluffy Clouds & Atmospheric CO2 -->
+          <g fill="#FFFFFF" opacity="0.88">
+            <ellipse cx="330" cy="72" rx="54" ry="22"/>
+            <ellipse cx="368" cy="64" rx="44" ry="24"/>
+            <ellipse cx="405" cy="75" rx="46" ry="19"/>
+            <ellipse cx="600" cy="74" rx="76" ry="28"/>
+            <ellipse cx="552" cy="80" rx="50" ry="22"/>
+            <ellipse cx="648" cy="80" rx="52" ry="22"/>
+            <ellipse cx="890" cy="88" rx="58" ry="22"/>
+            <ellipse cx="932" cy="82" rx="44" ry="23"/>
+          </g>
+          <g fill="#4F46E5" opacity="0.22">
+            <circle cx="515" cy="62" r="5"/><circle cx="685" cy="60" r="6"/><circle cx="745" cy="86" r="4.5"/><circle cx="455" cy="88" r="5"/>
+          </g>
+
+          <!-- Distant Mountain Ridge -->
+          <polygon points="0,330 95,185 215,330" fill="#64748B"/>
+          <polygon points="150,330 265,205 390,330" fill="#94A3B8"/>
+
+          <!-- 2. VOLCANO (x=100, y=215) -->
+          <g>
+            <polygon points="15,345 86,202 114,202 188,345" fill="#475569"/>
+            <polygon points="86,202 114,202 126,225 106,216 95,228 76,218" fill="#F97316"/>
+            <path d="M 96 196 Q 82 152 104 118 Q 124 88 94 55" fill="none" stroke="#94A3B8" stroke-width="16" stroke-linecap="round" opacity="0.65"/>
+            <path d="M 104 196 Q 118 158 98 128" fill="none" stroke="#CBD5E1" stroke-width="10" stroke-linecap="round" opacity="0.7"/>
+          </g>
+
+          <!-- 3. OCEAN / HYDROSPHERE (x=815..1200, y=332..465) -->
+          <rect x="810" y="332" width="390" height="145" fill="url(#oceanGrad)"/>
+          <!-- Surface Waves -->
+          <path d="M 812 336 Q 845 328 878 336 T 944 336 T 1010 336 T 1076 336 T 1142 336 T 1200 336" fill="none" stroke="#BAE6FD" stroke-width="3"/>
+          <path d="M 835 356 Q 875 350 915 356 T 995 356 T 1075 356 T 1155 356" fill="none" stroke="#7DD3FC" stroke-width="2" opacity="0.7"/>
+
+          <!-- Marine Organisms: Algae, Fish, Shells (x=974, y=422) -->
+          <g>
+            <!-- Kelp / Marine Algae -->
+            <path d="M 915 466 Q 905 442 918 420 Q 928 400 914 382" fill="none" stroke="#10B981" stroke-width="6" stroke-linecap="round"/>
+            <path d="M 932 466 Q 942 444 930 424 Q 920 406 934 390" fill="none" stroke="#34D399" stroke-width="5" stroke-linecap="round"/>
+            <!-- Fish -->
+            <ellipse cx="982" cy="415" rx="18" ry="9" fill="#FBBF24"/>
+            <polygon points="1000,415 1012,407 1012,423" fill="#F59E0B"/>
+            <circle cx="972" cy="413" r="2" fill="#0F172A"/>
+            <ellipse cx="1042" cy="396" rx="14" ry="7" fill="#38BDF8" stroke="#E0F2FE" stroke-width="1.5"/>
+            <polygon points="1056,396 1066,390 1066,402" fill="#7DD3FC"/>
+            <!-- Shells on Seafloor -->
+            <path d="M 945 465 A 10 8 0 0 1 965 465 Z" fill="#FDE68A"/>
+            <path d="M 1015 465 A 11 9 0 0 1 1037 465 Z" fill="#FED7AA"/>
+          </g>
+
+          <!-- 4. GREEN LAND SURFACE & ROLLING HILLS -->
+          <path d="M 0 332 Q 220 308 460 324 Q 680 336 822 332 L 845 365 L 0 365 Z" fill="#22C55E"/>
+          <path d="M 0 342 Q 260 326 520 340 Q 710 348 830 342 L 845 365 L 0 365 Z" fill="#16A34A"/>
+
+          <!-- 5. LAND PLANTS / FOREST (x=258, y=266) -->
+          <g>
+            <!-- Pine & Leafy Trees -->
+            <rect x="215" y="282" width="8" height="36" fill="#78350F"/>
+            <polygon points="219,232 194,288 244,288" fill="#15803D"/>
+            <polygon points="219,250 198,296 240,296" fill="#166534"/>
+
+            <rect x="255" y="276" width="10" height="44" fill="#78350F"/>
+            <circle cx="260" cy="256" r="28" fill="#16A34A"/>
+            <circle cx="244" cy="266" r="20" fill="#15803D"/>
+            <circle cx="276" cy="266" r="20" fill="#22C55E"/>
+
+            <rect x="298" y="284" width="8" height="36" fill="#78350F"/>
+            <polygon points="302,238 280,290 324,290" fill="#15803D"/>
+          </g>
+
+          <!-- 6. LAND ANIMALS / MEADOW (x=400, y=288) -->
+          <g>
+            <!-- Stylized Grazing Deer / Cow -->
+            <rect x="382" y="294" width="32" height="16" rx="7" fill="#B45309"/>
+            <rect x="386" y="308" width="4" height="14" fill="#92400E"/>
+            <rect x="406" y="308" width="4" height="14" fill="#92400E"/>
+            <circle cx="416" cy="288" r="8" fill="#B45309"/>
+            <path d="M 415 280 L 412 271 M 419 280 L 423 271" stroke="#78350F" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="419" cy="287" r="1.6" fill="#0F172A"/>
+          </g>
+
+          <!-- 7. FOREST FIRE / SLASH & BURN (x=518, y=278) -->
+          <g>
+            <rect x="502" y="286" width="7" height="34" fill="#1E293B"/>
+            <rect x="528" y="284" width="7" height="36" fill="#1E293B"/>
+            <!-- Flames -->
+            <path d="M 494 318 Q 492 284 508 272 Q 514 288 520 264 Q 534 282 542 318 Z" fill="#F97316"/>
+            <path d="M 502 318 Q 506 292 518 282 Q 528 294 532 318 Z" fill="#FACC15"/>
+            <!-- Smoke -->
+            <path d="M 518 260 Q 508 232 526 208 Q 540 188 524 166" fill="none" stroke="#64748B" stroke-width="10" stroke-linecap="round" opacity="0.45"/>
+          </g>
+
+          <!-- 8. POWER PLANT (x=616, y=292) -->
+          <g>
+            <rect x="588" y="292" width="54" height="34" rx="3" fill="#475569"/>
+            <rect x="598" y="264" width="12" height="30" fill="#334155"/>
+            <rect x="620" y="268" width="12" height="26" fill="#334155"/>
+            <rect x="596" y="302" width="10" height="10" fill="#FDE047"/>
+            <rect x="612" y="302" width="10" height="10" fill="#FDE047"/>
+            <!-- Smokestack Plume -->
+            <path d="M 604 260 Q 594 228 612 198 Q 626 172 608 145" fill="none" stroke="#475569" stroke-width="12" stroke-linecap="round" opacity="0.42"/>
+          </g>
+
+          <!-- 9. CEMENT PLANT (x=702, y=312) -->
+          <g>
+            <rect x="676" y="306" width="16" height="30" rx="4" fill="#94A3B8"/>
+            <rect x="695" y="302" width="16" height="34" rx="4" fill="#CBD5E1"/>
+            <rect x="713" y="314" width="24" height="22" rx="2" fill="#64748B"/>
+            <path d="M 703 298 Q 716 268 702 242" fill="none" stroke="#94A3B8" stroke-width="9" stroke-linecap="round" opacity="0.45"/>
+          </g>
+
+          <!-- 10. SUBSURFACE CROSS-SECTION: SOIL & LITHOSPHERE -->
+          <!-- Topsoil Band (y=362..455) -->
+          <path d="M 0 362 L 838 362 L 875 455 L 0 455 Z" fill="url(#soilGrad)"/>
+
+          <!-- Soil Roots & Decomposers (x=300, y=402) -->
+          <g>
+            <!-- Plant Roots -->
+            <path d="M 258 362 Q 252 388 238 408 M 258 362 Q 264 392 276 414 M 260 375 L 248 392" fill="none" stroke="#D97706" stroke-width="2.5" stroke-linecap="round"/>
+            <!-- Mushrooms (Fungi Decomposers) -->
+            <rect x="316" y="396" width="5" height="12" fill="#FEF3C7"/>
+            <path d="M 308 397 A 11 9 0 0 1 330 397 Z" fill="#F59E0B"/>
+            <rect x="334" y="400" width="4" height="10" fill="#FEF3C7"/>
+            <path d="M 328 401 A 8 7 0 0 1 344 401 Z" fill="#EF4444"/>
+          </g>
+
+          <!-- Deep Lithosphere / Bedrock (y=455..620) -->
+          <rect x="0" y="455" width="1200" height="165" fill="url(#rockGrad)"/>
+          <!-- Sedimentary Strata Lines -->
+          <line x1="0" y1="495" x2="1200" y2="495" stroke="#64748B" stroke-width="1.5" stroke-dasharray="12 8" opacity="0.45"/>
+          <line x1="0" y1="575" x2="1200" y2="575" stroke="#64748B" stroke-width="1.5" stroke-dasharray="14 10" opacity="0.4"/>
+
+          <!-- 11. COAL DEPOSIT SEAM (x=250, y=540) -->
+          <g>
+            <ellipse cx="250" cy="540" rx="95" ry="24" fill="#090D16" stroke="#475569" stroke-width="2"/>
+            <ellipse cx="245" cy="538" rx="68" ry="13" fill="#1E293B" opacity="0.7"/>
+          </g>
+
+          <!-- 12. OIL & NATURAL GAS POCKET (x=645, y=558) -->
+          <g>
+            <path d="M 555 566 Q 645 516 735 566 Z" fill="#0F172A" stroke="#F59E0B" stroke-width="2"/>
+            <path d="M 588 548 Q 645 524 702 548 Z" fill="#FDE047" opacity="0.35"/>
+          </g>
+
+          <!-- 13. LIMESTONE ROCK LAYER UNDER OCEAN (x=975, y=518) -->
+          <g>
+            <rect x="855" y="476" width="295" height="72" rx="14" fill="#CBD5E1" stroke="#94A3B8" stroke-width="2"/>
+            <line x1="870" y1="500" x2="1135" y2="500" stroke="#94A3B8" stroke-width="2"/>
+            <line x1="870" y1="524" x2="1135" y2="524" stroke="#94A3B8" stroke-width="2"/>
+            <line x1="930" y1="476" x2="930" y2="500" stroke="#94A3B8" stroke-width="2"/>
+            <line x1="1040" y1="500" x2="1040" y2="524" stroke="#94A3B8" stroke-width="2"/>
+          </g>
+
+          <!-- INTERACTIVE PATHWAY ARROWS & RESERVOIR NODES -->
+          <g id="pathway-layer"></g>
+          <g id="nodes-layer"></g>
+
+          <!-- ANIMATED CARBON ATOM -->
+          <g id="carbon-atom" transform="translate(600, 76)" style="pointer-events:none;">
+            <circle r="19" fill="#0F172A" stroke="#FDE047" stroke-width="3.5"/>
+            <text y="6" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="900">C</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- =========================================================================
+         COMPACT BOTTOM INFO DOCK
+         ========================================================================= -->
+    <footer class="bottom-dock" id="bottom-dock">
+      <div class="dock-top">
+        <div class="dock-title-group" id="dock-header"></div>
+        <div id="dock-step-badge"></div>
+      </div>
+      <div class="dock-body" id="dock-body"></div>
+      <div class="dock-actions" id="dock-actions"></div>
+    </footer>
+  </div>
+
+  <!-- MODAL: MY PATH TABLE (GIZMO ACTIVITY A) -->
+  <div class="modal-backdrop" id="path-modal" onclick="if(event.target===this) closePathModal()">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 style="font-size:0.98rem;">📋 My Carbon Path Table (Gizmo Activity A)</h3>
+        <div class="btn-group">
+          <button class="btn btn-danger" onclick="resetExplorer(); closePathModal();">🗑 Clear Path</button>
+          <button class="btn" onclick="closePathModal()">✕ Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <table class="mini-table">
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Carbon Reservoir</th>
+              <th>Earth System / Sphere</th>
+              <th>How It Got There</th>
+            </tr>
+          </thead>
+          <tbody id="path-log-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CHECK YOUR UNDERSTANDING (8 MC QUESTIONS OVER TAB 2) -->
+  <div class="modal-backdrop" id="cyu-modal" onclick="if(event.target===this) closeCyuModal()">
+    <div class="modal cyu-modal">
+      <div class="modal-head">
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+          <h3 style="font-size:1rem;">✅ Check Your Understanding (Section 2.6)</h3>
+          <span class="badge b-bio" id="cyu-modal-mastery">0 / 8 Mastered</span>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-danger" onclick="resetCyuQuiz()" title="Reset all answers and progress">↻ Reset Quiz</button>
+          <button class="btn" onclick="closeCyuModal()">✕ Close</button>
+        </div>
+      </div>
+
+      <div class="cyu-progress-wrap">
+        <div class="cyu-bar-track"><div class="cyu-bar-fill" id="cyu-bar-fill"></div></div>
+        <div class="cyu-tracker-row">
+          <div class="cyu-pills" id="cyu-pills"></div>
+          <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted);" id="cyu-stats">Attempts: 0</span>
+        </div>
+      </div>
+
+      <div class="modal-body" id="cyu-modal-body"></div>
+
+      <div class="cyu-footer" id="cyu-footer"></div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       SMOOTH SVG CAMERA CONTROLLER (ZOOM, PAN, WHEEL, 6PX DRAG THRESHOLD)
+       ========================================================================= */
+    class SvgCamera {
+      constructor(svgId, viewportId, readoutId, baseW, baseH) {
+        this.svg = document.getElementById(svgId);
+        this.viewport = document.getElementById(viewportId);
+        this.readout = document.getElementById(readoutId);
+        this.baseW = baseW;
+        this.baseH = baseH;
+        this.vb = { x: 0, y: 0, w: baseW, h: baseH };
+        this.animId = null;
+        this.isDragging = false;
+        this.dragMoved = false;
+        this.startX = 0;
+        this.startY = 0;
+        this.startVb = null;
+        this.bindEvents();
+        this.apply();
+      }
+
+      get zoom() { return this.baseW / this.vb.w; }
+
+      clamp(vb) {
+        const minW = this.baseW / 3.5; // Max 350% zoom
+        const maxW = this.baseW;       // Min 100% zoom
+        const w = Math.max(minW, Math.min(maxW, vb.w));
+        const h = w * (this.baseH / this.baseW);
+        const x = Math.max(0, Math.min(this.baseW - w, vb.x));
+        const y = Math.max(0, Math.min(this.baseH - h, vb.y));
+        return { x, y, w, h };
+      }
+
+      apply() {
+        this.vb = this.clamp(this.vb);
+        this.svg.setAttribute('viewBox', `${this.vb.x.toFixed(1)} ${this.vb.y.toFixed(1)} ${this.vb.w.toFixed(1)} ${this.vb.h.toFixed(1)}`);
+        if (this.readout) this.readout.textContent = `${Math.round(this.zoom * 100)}%`;
+      }
+
+      animateTo(targetVb, duration = 420) {
+        if (this.animId) cancelAnimationFrame(this.animId);
+        const startVb = { ...this.vb };
+        const endVb = this.clamp(targetVb);
+        const t0 = performance.now();
+        const step = (now) => {
+          const p = Math.min(1, (now - t0) / duration);
+          const e = p < 0.5 ? 2 * p * p : -1 + (4 - 2 * p) * p;
+          this.vb = {
+            x: startVb.x + (endVb.x - startVb.x) * e,
+            y: startVb.y + (endVb.y - startVb.y) * e,
+            w: startVb.w + (endVb.w - startVb.w) * e,
+            h: startVb.h + (endVb.h - startVb.h) * e
+          };
+          this.apply();
+          if (p < 1) this.animId = requestAnimationFrame(step);
+        };
+        this.animId = requestAnimationFrame(step);
+      }
+
+      focusOn(cx, cy, zoomLevel = 2.1) {
+        const w = this.baseW / zoomLevel;
+        const h = this.baseH / zoomLevel;
+        this.animateTo({ x: cx - w / 2, y: cy - h / 2, w, h }, 500);
+      }
+
+      zoomBy(factor, clientX = null, clientY = null) {
+        const rect = this.svg.getBoundingClientRect();
+        const rx = clientX !== null ? (clientX - rect.left) / rect.width : 0.5;
+        const ry = clientY !== null ? (clientY - rect.top) / rect.height : 0.5;
+        const newW = this.vb.w / factor;
+        const newH = this.vb.h / factor;
+        const target = {
+          x: this.vb.x + (this.vb.w - newW) * rx,
+          y: this.vb.y + (this.vb.h - newH) * ry,
+          w: newW,
+          h: newH
+        };
+        if (clientX !== null) {
+          this.vb = target;
+          this.apply();
+        } else {
+          this.animateTo(target, 260);
+        }
+      }
+
+      reset() {
+        this.animateTo({ x: 0, y: 0, w: this.baseW, h: this.baseH }, 380);
+      }
+
+      bindEvents() {
+        this.viewport.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+          this.zoomBy(factor, e.clientX, e.clientY);
+        }, { passive: false });
+
+        this.viewport.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('.zoom-toolbar') || e.target.closest('.floating-hud') ||
+              e.target.closest('.missions-popover') || e.target.closest('.drawer-toggle-fab')) return;
+          this.isDragging = true;
+          this.dragMoved = false;
+          this.startX = e.clientX;
+          this.startY = e.clientY;
+          this.startVb = { ...this.vb };
+        });
+
+        window.addEventListener('pointermove', (e) => {
+          if (!this.isDragging) return;
+          const dx = e.clientX - this.startX;
+          const dy = e.clientY - this.startY;
+          if (Math.hypot(dx, dy) > 6) this.dragMoved = true;
+          if (!this.dragMoved) return;
+          const rect = this.svg.getBoundingClientRect();
+          const scaleX = this.startVb.w / rect.width;
+          const scaleY = this.startVb.h / rect.height;
+          this.vb = {
+            x: this.startVb.x - dx * scaleX,
+            y: this.startVb.y - dy * scaleY,
+            w: this.startVb.w,
+            h: this.startVb.h
+          };
+          this.apply();
+        });
+
+        window.addEventListener('pointerup', () => {
+          this.isDragging = false;
+        });
+      }
+    }
+
+    /* =========================================================================
+       DATA MODEL: 13 RESERVOIRS & COMPLETE SNC1W TRANSITION GRAPH
+       ========================================================================= */
+    const RESERVOIRS = {
+      atmosphere: { id: 'atmosphere', name: 'Atmospheric CO₂',    x: 600, y: 76,  sphere: 'Atmosphere',     badge: 'b-atmo',  color: '#4F46E5' },
+      volcano:    { id: 'volcano',    name: 'Volcano',            x: 100, y: 215, sphere: 'Lithosphere',    badge: 'b-litho', color: '#D97706' },
+      plants:     { id: 'plants',     name: 'Land Plants',        x: 258, y: 266, sphere: 'Biosphere',      badge: 'b-bio',   color: '#059669' },
+      animals:    { id: 'animals',    name: 'Land Animals',       x: 400, y: 288, sphere: 'Biosphere',      badge: 'b-bio',   color: '#059669' },
+      fire:       { id: 'fire',       name: 'Forest Fire',        x: 518, y: 278, sphere: 'Anthroposphere', badge: 'b-human', color: '#DC2626' },
+      powerplant: { id: 'powerplant', name: 'Power Plant',        x: 616, y: 292, sphere: 'Anthroposphere', badge: 'b-human', color: '#DC2626' },
+      cement:     { id: 'cement',     name: 'Cement Plant',       x: 702, y: 312, sphere: 'Anthroposphere', badge: 'b-human', color: '#DC2626' },
+      soil:       { id: 'soil',       name: 'Soil & Decomposers', x: 300, y: 402, sphere: 'Biosphere',      badge: 'b-bio',   color: '#059669' },
+      ocean:      { id: 'ocean',      name: 'Oceanic CO₂',        x: 952, y: 348, sphere: 'Hydrosphere',    badge: 'b-hydro', color: '#0284C7' },
+      marine:     { id: 'marine',     name: 'Marine Organisms',   x: 974, y: 422, sphere: 'Biosphere',      badge: 'b-hydro', color: '#0284C7' },
+      coal:       { id: 'coal',       name: 'Coal Deposit',       x: 250, y: 540, sphere: 'Lithosphere',    badge: 'b-litho', color: '#D97706' },
+      oilgas:     { id: 'oilgas',     name: 'Oil & Natural Gas',  x: 645, y: 558, sphere: 'Lithosphere',    badge: 'b-litho', color: '#D97706' },
+      limestone:  { id: 'limestone',  name: 'Limestone Rock',     x: 975, y: 518, sphere: 'Lithosphere',    badge: 'b-litho', color: '#D97706' }
+    };
+
+    const PATHWAYS = {
+      'atmosphere->plants':     { proc: 'Photosynthesis',       short: 'Photosynthesis → Land Plants',     desc: 'Plants absorb atmospheric CO₂ and water (H₂O) using sunlight to build glucose (C₆H₁₂O₆) and release oxygen (O₂).' },
+      'atmosphere->ocean':      { proc: 'Dissolving',           short: 'Dissolving → Oceanic CO₂',         desc: 'Atmospheric carbon dioxide (CO₂) dissolves directly into surface ocean water, making oceans a major short-term carbon sink.' },
+      'plants->atmosphere':     { proc: 'Cellular Respiration', short: 'Respiration → Atmospheric CO₂',    desc: 'Plants break down glucose for energy through cellular respiration, releasing some CO₂ back into the atmosphere.' },
+      'plants->animals':        { proc: 'Consumption',          short: 'Eaten by animals → Land Animals',  desc: 'Land animals eat plants, transferring carbon-rich glucose and nutrients up the food chain.' },
+      'plants->soil':           { proc: 'Decomposition',        short: 'Death & decay → Soil',             desc: 'When leaves fall or plants die, their carbon-rich tissues enter the soil for decomposers.' },
+      'plants->fire':           { proc: 'Slash & Burn / Fire',  short: 'Burning wood → Forest Fire',       desc: 'Forest fires and human slash-and-burn deforestation ignite trees, rapidly converting stored plant carbon into smoke.' },
+      'animals->atmosphere':    { proc: 'Respiration & CH₄',    short: 'Respiration / CH₄ → Atmosphere',   desc: 'Animals exhale CO₂ during cellular respiration; cattle herds also release methane (CH₄), a potent greenhouse gas.' },
+      'animals->soil':          { proc: 'Waste & Decay',        short: 'Waste & decay → Soil',             desc: 'Animal waste and dead organisms return carbon compounds to the soil ecosystem.' },
+      'soil->atmosphere':       { proc: 'Decomposer Resp.',     short: 'Decomposers → Atmospheric CO₂',    desc: 'Soil bacteria and fungi break down dead organic matter and respire CO₂ back into the atmosphere.' },
+      'soil->coal':             { proc: 'Coal Formation',       short: 'Burial & compaction → Coal',       desc: 'Over millions of years, buried ancient plant matter is compressed under heat and pressure into coal (a long-term carbon deposit).' },
+      'soil->ocean':            { proc: 'Surface Runoff',       short: 'Runoff & erosion → Oceanic CO₂',   desc: 'Rainwater washes dissolved carbon compounds from soil into rivers and out to the ocean.' },
+      'fire->atmosphere':       { proc: 'Combustion',           short: 'Combustion → Atmospheric CO₂',     desc: 'Burning wood releases stored carbon as CO₂ while also removing living trees that acted as carbon sinks.' },
+      'ocean->atmosphere':      { proc: 'Gas Exchange',         short: 'Outgassing → Atmospheric CO₂',     desc: 'Dissolved CO₂ diffuses from warming surface ocean water back into the atmosphere.' },
+      'ocean->marine':          { proc: 'Marine Uptake',        short: 'Algae & shells → Marine Life',     desc: 'Marine algae photosynthesize dissolved CO₂, and marine animals use carbonate ions to build calcium carbonate (CaCO₃) shells.' },
+      'marine->ocean':          { proc: 'Marine Respiration',   short: 'Respiration → Oceanic CO₂',        desc: 'Fish and marine organisms release CO₂ back into ocean water through cellular respiration and decay.' },
+      'marine->limestone':      { proc: 'Sedimentation',        short: 'Shells compact → Limestone',       desc: 'Dead marine shells (CaCO₃) sink and compact over millions of years to form limestone rock in the lithosphere.' },
+      'marine->oilgas':         { proc: 'Oil & Gas Formation',  short: 'Buried compaction → Oil & Gas',    desc: 'Dead marine organisms buried under sediments compress over millions of years into petroleum (oil) and natural gas (CH₄).' },
+      'limestone->cement':      { proc: 'Quarrying',            short: 'Mined for kilns → Cement Plant',   desc: 'Humans quarry limestone rock (CaCO₃) and heat it in industrial kilns to manufacture cement.' },
+      'limestone->volcano':     { proc: 'Subduction',           short: 'Subduction → Volcano',             desc: 'Over geological time, tectonic subduction pushes limestone deep underground where it melts into magma.' },
+      'coal->powerplant':       { proc: 'Mining & Extraction',  short: 'Mined for energy → Power Plant',   desc: 'Humans mine coal deposits to burn in power plants for electricity generation and steel production.' },
+      'oilgas->powerplant':     { proc: 'Drilling & Extraction',short: 'Extracted → Power & Vehicles',     desc: 'Petroleum (oil) is refined for transportation fuels and natural gas (CH₄) is piped for heating and electricity.' },
+      'powerplant->atmosphere': { proc: 'Fossil Combustion',    short: 'Burning fossil fuels → Atmosphere',desc: 'Burning coal, oil, and natural gas releases ancient stored carbon into the atmosphere as CO₂, driving climate change.' },
+      'cement->atmosphere':     { proc: 'Calcination',          short: 'Heating CaCO₃ → Atmospheric CO₂',  desc: 'Heating limestone (CaCO₃) in a cement kiln chemically releases locked carbon dioxide (CO₂) into the atmosphere.' },
+      'volcano->atmosphere':    { proc: 'Volcanic Eruption',    short: 'Eruption → Atmospheric CO₂',       desc: 'Natural volcanic eruptions vent stored geological CO₂ gas from the lithosphere back into the atmosphere.' }
+    };
+
+    /* =========================================================================
+       TAB 1: 6 SNC1W GIZMO WORKSHEET MISSIONS (AUTO-TRACKED)
+       ========================================================================= */
+    const MISSIONS = [
+      { id: 0, title: '1. Living Loop',          desc: 'Atmosphere → Land Plants → Land Animals → Atmosphere', done: false },
+      { id: 1, title: '2. Plant to Air (2 Ways)',desc: 'Return carbon from Land Plants to Atmosphere via 2 different pathways (e.g., Respiration & Forest Fire)', done: false },
+      { id: 2, title: '3. Ocean Entry (2 Ways)', desc: 'Move carbon into Oceanic CO₂ via Dissolving AND via Soil Runoff (or Marine Respiration)', done: false },
+      { id: 3, title: '4. Ocean to Rock',        desc: 'Oceanic CO₂ → Marine Organisms → Limestone Rock (Lithosphere)', done: false },
+      { id: 4, title: '5. Fossil Fuel Burn',     desc: 'Form Coal OR Oil & Natural Gas, then burn it at the Power Plant', done: false },
+      { id: 5, title: '6. Cement Industry Path', desc: 'Atmosphere → Ocean → Marine → Limestone → Cement Plant → Atmosphere', done: false }
+    ];
+
+    /* =========================================================================
+       CHECK YOUR UNDERSTANDING: 8 MC QUESTIONS (NELSON 2.6 + GIZMO)
+       ========================================================================= */
+    const CYU_QUESTIONS = [
+      {
+        id: 0,
+        topic: 'Biogeochemical Cycles',
+        question: 'Why are biogeochemical cycles like the carbon cycle considered sustainable in natural ecosystems?',
+        options: [
+          {
+            text: 'Matter cannot be created or destroyed, so carbon particles are continuously recycled between biotic and abiotic environments.',
+            correct: true
+          },
+          {
+            text: 'Living organisms continuously manufacture brand-new carbon atoms from sunlight during photosynthesis.',
+            correct: false,
+            whyWrong: 'Photosynthesis rearranges existing carbon atoms from CO₂ into glucose—it does not create brand-new carbon atoms.'
+          },
+          {
+            text: 'Carbon only moves through living organisms and never enters non-living rocks, water, or air.',
+            correct: false,
+            whyWrong: 'Biogeochemical cycles involve both living (bio) organisms AND non-living Earth (geo) reservoirs like the atmosphere, oceans, and lithosphere.'
+          },
+          {
+            text: 'Once carbon enters an animal’s body, it stays locked inside that organism permanently.',
+            correct: false,
+            whyWrong: 'Particles in living bodies are constantly replaced (every ~7 years in humans) and returned to the environment via respiration, waste, and decomposition.'
+          }
+        ],
+        whyRight: 'Because matter cannot be created or destroyed, biogeochemical cycles continuously reuse, rearrange, and store existing chemicals so ecosystems never run out of essential nutrients.'
+      },
+      {
+        id: 1,
+        topic: 'Sinks vs. Deposits',
+        question: 'Which pair correctly matches a short-term carbon sink with a long-term carbon deposit?',
+        options: [
+          {
+            text: 'Short-term sink: Plant tissue & dissolved ocean CO₂  |  Long-term deposit: Fossil fuels & limestone',
+            correct: true
+          },
+          {
+            text: 'Short-term sink: Coal & natural gas  |  Long-term deposit: Land plants & algae',
+            correct: false,
+            whyWrong: 'This is reversed—coal and natural gas store carbon for millions of years (long-term deposits), while plants exchange carbon over much shorter times (short-term sinks).'
+          },
+          {
+            text: 'Short-term sink: Limestone rock  |  Long-term deposit: Atmospheric CO₂',
+            correct: false,
+            whyWrong: 'Limestone stores carbon in the lithosphere for millions of years (long-term deposit), whereas atmospheric CO₂ exchanges rapidly with plants and oceans.'
+          },
+          {
+            text: 'Short-term sink: Petroleum (oil)  |  Long-term deposit: Dissolved ocean CO₂',
+            correct: false,
+            whyWrong: 'Petroleum is a fossil fuel formed over millions of years (long-term deposit), while dissolved CO₂ in surface oceans is a short-term carbon sink.'
+          }
+        ],
+        whyRight: 'Plant tissue and dissolved ocean CO₂ are short-term carbon sinks because carbon enters and leaves them quickly, whereas fossil fuels and limestone lock carbon away for millions of years.'
+      },
+      {
+        id: 2,
+        topic: 'Photosynthesis & Energy Flow',
+        question: 'How is the carbon cycle directly connected to energy flow in ecosystems?',
+        options: [
+          {
+            text: 'Photosynthesis uses sunlight to build carbon-rich glucose, and cellular respiration breaks down glucose to release energy and CO₂.',
+            correct: true
+          },
+          {
+            text: 'Cellular respiration absorbs sunlight to turn oxygen into carbon dioxide.',
+            correct: false,
+            whyWrong: 'Photosynthesis—not cellular respiration—absorbs sunlight energy. Cellular respiration releases chemical energy stored in glucose.'
+          },
+          {
+            text: 'Carbon atoms are converted directly into heat energy and disappear from the ecosystem after being eaten.',
+            correct: false,
+            whyWrong: 'Matter (carbon atoms) is never destroyed or turned into disappearing heat; energy flows through ecosystems while carbon matter is recycled.'
+          },
+          {
+            text: 'Decomposers use sunlight to turn limestone rock directly into food for land animals.',
+            correct: false,
+            whyWrong: 'Decomposers break down dead organic matter (not limestone) and do not perform photosynthesis using sunlight.'
+          }
+        ],
+        whyRight: 'Producers capture solar energy to build glucose (C₆H₁₂O₆) from CO₂ during photosynthesis, and organisms release that chemical energy via cellular respiration, returning CO₂ to the air.'
+      },
+      {
+        id: 3,
+        topic: 'Atmospheric Sources',
+        question: 'Which of the following processes REMOVES carbon dioxide (CO₂) from the atmosphere rather than releasing it?',
+        options: [
+          {
+            text: 'Photosynthesis by land plants and marine algae',
+            correct: true
+          },
+          {
+            text: 'Cellular respiration by plants, animals, and soil decomposers',
+            correct: false,
+            whyWrong: 'Cellular respiration breaks down glucose and releases CO₂ back into the atmosphere.'
+          },
+          {
+            text: 'Volcanic eruptions and burning fossil fuels',
+            correct: false,
+            whyWrong: 'Both volcanic eruptions (natural) and fossil fuel combustion (human) release stored geological carbon into the atmosphere as CO₂.'
+          },
+          {
+            text: 'Forest fires and slash-and-burn deforestation',
+            correct: false,
+            whyWrong: 'Burning wood rapidly oxidizes stored plant carbon and releases it into the atmosphere as CO₂.'
+          }
+        ],
+        whyRight: 'Photosynthesis takes in CO₂ from the atmosphere (or dissolved in water) to build plant tissues, reducing atmospheric CO₂.'
+      },
+      {
+        id: 4,
+        topic: 'Fossil Fuels & Limestone',
+        question: 'How do fossil fuels (coal, oil, natural gas) and limestone form in the lithosphere?',
+        options: [
+          {
+            text: 'Remains of ancient organisms and marine shells are buried and compressed over millions of years.',
+            correct: true
+          },
+          {
+            text: 'Atmospheric CO₂ freezes into solid coal and limestone every winter and sinks underground.',
+            correct: false,
+            whyWrong: 'CO₂ does not freeze into coal or limestone on Earth’s surface; these deposits require dead organisms to be buried and compacted over geological time.'
+          },
+          {
+            text: 'Plant roots absorb oil and coal directly from rainwater and store them in the soil.',
+            correct: false,
+            whyWrong: 'Plant roots absorb water and minerals, not fossil fuels. Fossil fuels form from ancient compressed organic remains over millions of years.'
+          },
+          {
+            text: 'Volcanoes erupt liquid petroleum and coal onto the ocean floor during every eruption.',
+            correct: false,
+            whyWrong: 'Volcanoes release CO₂ gas and magma, not petroleum or coal; fossil fuels come from ancient compressed biotic remains.'
+          }
+        ],
+        whyRight: 'Coal forms from compressed ancient land plants, oil and natural gas form from buried marine organisms, and limestone forms from dead marine shells—all over millions of years.'
+      },
+      {
+        id: 5,
+        topic: 'Cement & Cattle',
+        question: 'Besides burning fossil fuels, how do cement plants and large cattle herds add greenhouse gases to the atmosphere?',
+        options: [
+          {
+            text: 'Cement kilns heat limestone (releasing CO₂), and cattle digestion produces methane (CH₄).',
+            correct: true
+          },
+          {
+            text: 'Cement plants burn ocean water to make oxygen, and cattle absorb CO₂ through their hooves.',
+            correct: false,
+            whyWrong: 'Cement plants heat limestone (CaCO₃), releasing CO₂, and cattle release methane gas (CH₄) during digestion rather than absorbing CO₂.'
+          },
+          {
+            text: 'Cement kilns trap atmospheric CO₂ permanently, while cattle only release pure nitrogen gas.',
+            correct: false,
+            whyWrong: 'Cement production is a major source of CO₂ emissions, and cattle release methane (CH₄), a potent carbon-containing greenhouse gas.'
+          },
+          {
+            text: 'Both cement plants and cattle herds convert methane into solid limestone rock.',
+            correct: false,
+            whyWrong: 'Cement plants break down limestone (releasing CO₂), and cattle release methane into the air—neither turns methane into limestone.'
+          }
+        ],
+        whyRight: 'Heating limestone (CaCO₃) in cement kilns chemically releases CO₂, while microbes in cattle stomachs produce methane (CH₄), a strong greenhouse gas.'
+      },
+      {
+        id: 6,
+        topic: 'Slash-and-Burn Agriculture',
+        question: 'Why does slash-and-burn deforestation deliver a "double hit" to atmospheric CO₂ levels?',
+        options: [
+          {
+            text: 'Burning the trees immediately releases stored carbon as CO₂, AND fewer trees remain to absorb CO₂ via photosynthesis.',
+            correct: true
+          },
+          {
+            text: 'It turns soil into limestone rock while causing oceans to stop dissolving any CO₂.',
+            correct: false,
+            whyWrong: 'Slash-and-burn clears and burns forest biomass; it does not turn soil into limestone or stop ocean gas exchange.'
+          },
+          {
+            text: 'It creates new coal deposits underground while releasing oxygen gas that warms the planet.',
+            correct: false,
+            whyWrong: 'Burning trees releases CO₂ (a greenhouse gas), not oxygen, and destroys biomass instead of forming coal.'
+          },
+          {
+            text: 'It only affects the water cycle and has no measurable effect on the carbon cycle.',
+            correct: false,
+            whyWrong: 'Forests are major carbon sinks; burning them directly increases atmospheric CO₂ and reduces future photosynthesis.'
+          }
+        ],
+        whyRight: 'Slash-and-burn both adds CO₂ immediately through combustion and removes living trees that acted as short-term carbon sinks.'
+      },
+      {
+        id: 7,
+        topic: 'Slowing Climate Change',
+        question: 'According to Section 2.6, which two human actions are most needed to slow global climate change?',
+        options: [
+          {
+            text: 'Large-scale reforestation and a dramatic reduction in the use of fossil fuels.',
+            correct: true
+          },
+          {
+            text: 'Increasing coal mining and expanding slash-and-burn farming in tropical rainforests.',
+            correct: false,
+            whyWrong: 'Both burning more coal and slash-and-burn deforestation release massive amounts of CO₂, accelerating climate change.'
+          },
+          {
+            text: 'Building more cement plants and raising larger herds of cattle worldwide.',
+            correct: false,
+            whyWrong: 'Cement kilns release CO₂ from limestone and cattle herds release methane (CH₄), both of which worsen global warming.'
+          },
+          {
+            text: 'Stopping all plant photosynthesis and draining surface lakes and oceans.',
+            correct: false,
+            whyWrong: 'Plants and oceans are Earth’s main short-term carbon sinks; removing them would cause atmospheric CO₂ to skyrocket.'
+          }
+        ],
+        whyRight: 'Nelson Science 9 highlights large-scale reforestation (to absorb more CO₂) and dramatically reducing fossil fuel use (to stop releasing ancient carbon) as the two key actions.'
+      }
+    ];
+
+    /* =========================================================================
+       APP STATE
+       ========================================================================= */
+    let panoCam;
+    let currId = 'atmosphere';
+    let pathLog = [];
+    let completedTransitions = new Set();
+    let toastTimer = null;
+
+    // Check Your Understanding State
+    let cyuIdx = 0;
+    let cyuState = [];
+    let cyuAttempts = 0;
+    let cyuFirstTryCorrect = 0;
+
+    /* =========================================================================
+       PANORAMIC SCENE HELPERS (NODES, CURVES, ATOM ANIMATION, TOAST)
+       ========================================================================= */
+    function getNextIds(id) {
+      const prefix = `${id}->`;
+      return Object.keys(PATHWAYS)
+        .filter(k => k.startsWith(prefix))
+        .map(k => k.slice(prefix.length));
+    }
+
+    function getCurvePoints(from, to) {
+      const mx = (from.x + to.x) / 2;
+      const my = (from.y + to.y) / 2;
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const offset = Math.min(72, dist * 0.22);
+      const cx = mx - (dy / dist) * offset;
+      const cy = my + (dx / dist) * offset;
+      const d = `M ${from.x} ${from.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${to.x} ${to.y}`;
+      const lx = 0.25 * from.x + 0.5 * cx + 0.25 * to.x;
+      const ly = 0.25 * from.y + 0.5 * cy + 0.25 * to.y;
+      return { d, cx, cy, lx, ly };
+    }
+
+    let atomAnimId = null;
+    function animateAtom(fromId, toId) {
+      if (atomAnimId) cancelAnimationFrame(atomAnimId);
+      const atom = document.getElementById('carbon-atom');
+      const from = RESERVOIRS[fromId];
+      const to = RESERVOIRS[toId];
+      if (!atom || !from || !to) return;
+
+      if (fromId === toId) {
+        atom.setAttribute('transform', `translate(${to.x}, ${to.y})`);
+        return;
+      }
+
+      const { cx, cy } = getCurvePoints(from, to);
+      const t0 = performance.now();
+      const dur = 520;
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / dur);
+        const e = p < 0.5 ? 2 * p * p : -1 + (4 - 2 * p) * p;
+        const x = (1 - e) * (1 - e) * from.x + 2 * (1 - e) * e * cx + e * e * to.x;
+        const y = (1 - e) * (1 - e) * from.y + 2 * (1 - e) * e * cy + e * e * to.y;
+        atom.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+        if (p < 1) atomAnimId = requestAnimationFrame(step);
+      };
+      atomAnimId = requestAnimationFrame(step);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast-msg');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function buildNodesLayer() {
+      const layer = document.getElementById('nodes-layer');
+      layer.innerHTML = '';
+      Object.values(RESERVOIRS).forEach(r => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'res-node');
+        g.setAttribute('id', `node-${r.id}`);
+        g.setAttribute('transform', `translate(${r.x}, ${r.y})`);
+        const pillW = Math.max(96, r.name.length * 7.6 + 18);
+
+        g.innerHTML = `
+          <g class="node-inner">
+            <circle class="node-halo" r="32"/>
+            <rect class="node-pill" x="${(-pillW / 2).toFixed(1)}" y="24" width="${pillW.toFixed(1)}" height="23" rx="11.5"/>
+            <text class="node-label" y="39.5">${r.name}</text>
+            <g class="current-tag" transform="translate(0, -34)" style="display:none;">
+              <rect x="-34" y="-11" width="68" height="20" rx="10" fill="#F59E0B" stroke="#FFFFFF" stroke-width="1.5"/>
+              <text y="3" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="900">CURRENT</text>
+            </g>
+          </g>
+        `;
+
+        g.addEventListener('mouseenter', () => {
+          if (getNextIds(currId).includes(r.id)) highlightOption(r.id);
+        });
+        g.addEventListener('mouseleave', () => clearOptionHighlight());
+        g.addEventListener('click', () => {
+          if (panoCam.dragMoved) return;
+          handleExplorerClick(r.id);
+        });
+        layer.appendChild(g);
+      });
+    }
+
+    function highlightOption(targetId) {
+      document.querySelectorAll('.pathway-group').forEach(pg => {
+        const isMatch = pg.dataset.target === targetId;
+        pg.classList.toggle('hovered', isMatch);
+        pg.classList.toggle('dimmed', !isMatch);
+        const line = pg.querySelector('.pathway-line');
+        if (line) line.setAttribute('marker-end', isMatch ? 'url(#arrowGold)' : 'url(#arrowCyan)');
+      });
+      document.querySelectorAll('.res-node.next-node').forEach(n => {
+        n.classList.toggle('hovered', n.id === `node-${targetId}`);
+      });
+    }
+
+    function clearOptionHighlight() {
+      document.querySelectorAll('.pathway-group').forEach(pg => {
+        pg.classList.remove('hovered', 'dimmed');
+        const line = pg.querySelector('.pathway-line');
+        if (line) line.setAttribute('marker-end', 'url(#arrowCyan)');
+      });
+      document.querySelectorAll('.res-node.next-node').forEach(n => n.classList.remove('hovered'));
+    }
+
+    /* =========================================================================
+       TAB 1: PATHWAY EXPLORER LOGIC
+       ========================================================================= */
+    function resetExplorer() {
+      currId = 'atmosphere';
+      pathLog = [{
+        step: 1,
+        id: 'atmosphere',
+        name: RESERVOIRS.atmosphere.name,
+        sphere: RESERVOIRS.atmosphere.sphere,
+        fromName: null,
+        proc: 'Starting Point',
+        how: 'Atmospheric CO₂ comes from volcanoes, cellular respiration, and burning fossil fuels. Click any glowing cyan reservoir or curved arrow to follow a carbon pathway!'
+      }];
+      animateAtom('atmosphere', 'atmosphere');
+      renderExplorer();
+    }
+
+    function undoStep() {
+      if (pathLog.length <= 1) return;
+      const prevId = currId;
+      pathLog.pop();
+      currId = pathLog[pathLog.length - 1].id;
+      animateAtom(prevId, currId);
+      renderExplorer();
+    }
+
+    function checkMissions() {
+      const has = (t) => completedTransitions.has(t);
+      const plantToAirWays = [
+        has('plants->atmosphere'),
+        has('plants->fire') && has('fire->atmosphere'),
+        has('plants->animals') && has('animals->atmosphere'),
+        has('plants->soil') && has('soil->atmosphere')
+      ].filter(Boolean).length;
+
+      const checks = [
+        has('atmosphere->plants') && has('plants->animals') && has('animals->atmosphere'),
+        plantToAirWays >= 2,
+        has('atmosphere->ocean') && (has('soil->ocean') || has('marine->ocean')),
+        has('ocean->marine') && has('marine->limestone'),
+        ((has('soil->coal') && has('coal->powerplant')) || (has('marine->oilgas') && has('oilgas->powerplant'))) && has('powerplant->atmosphere'),
+        has('atmosphere->ocean') && has('ocean->marine') && has('marine->limestone') && has('limestone->cement') && has('cement->atmosphere')
+      ];
+
+      checks.forEach((passed, i) => {
+        if (passed && !MISSIONS[i].done) {
+          MISSIONS[i].done = true;
+          showToast(`🎉 Mission Complete: ${MISSIONS[i].title}`);
+        }
+      });
+    }
+
+    function handleExplorerClick(targetId) {
+      if (targetId === currId) return;
+      const key = `${currId}->${targetId}`;
+      const pw = PATHWAYS[key];
+      if (!pw) {
+        const nextNames = getNextIds(currId).map(id => RESERVOIRS[id].name).join(', ');
+        showToast(`Carbon can't jump directly there from ${RESERVOIRS[currId].name}. Try a glowing cyan pathway (${nextNames}).`);
+        return;
+      }
+
+      const prevId = currId;
+      currId = targetId;
+      completedTransitions.add(key);
+      pathLog.push({
+        step: pathLog.length + 1,
+        id: targetId,
+        name: RESERVOIRS[targetId].name,
+        sphere: RESERVOIRS[targetId].sphere,
+        fromName: RESERVOIRS[prevId].name,
+        proc: pw.proc,
+        how: pw.desc
+      });
+
+      checkMissions();
+      animateAtom(prevId, targetId);
+      renderExplorer();
+    }
+
+    function renderExplorer() {
+      const cur = RESERVOIRS[currId];
+      const nextIds = getNextIds(currId);
+      const last = pathLog[pathLog.length - 1];
+
+      // Update reservoir visual states
+      document.querySelectorAll('.res-node').forEach(n => {
+        const id = n.id.replace('node-', '');
+        const isCurrent = id === currId;
+        const isNext = nextIds.includes(id);
+        n.classList.toggle('active-node', isCurrent);
+        n.classList.toggle('next-node', isNext);
+        n.classList.toggle('dimmed-node', !isCurrent && !isNext);
+        n.classList.remove('hovered');
+        const tag = n.querySelector('.current-tag');
+        if (tag) tag.style.display = isCurrent ? 'block' : 'none';
+      });
+
+      // Draw interactive curved pathway arrows
+      const pLayer = document.getElementById('pathway-layer');
+      pLayer.innerHTML = '';
+      nextIds.forEach(nid => {
+        const pw = PATHWAYS[`${currId}->${nid}`];
+        const { d, lx, ly } = getCurvePoints(cur, RESERVOIRS[nid]);
+        const labelW = Math.max(150, pw.short.length * 7.2);
+
+        const pg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        pg.setAttribute('class', 'pathway-group');
+        pg.setAttribute('data-target', nid);
+        pg.innerHTML = `
+          <path class="pathway-hit" d="${d}"/>
+          <path class="pathway-line" d="${d}" marker-end="url(#arrowCyan)"/>
+          <g class="pathway-label-group" transform="translate(${lx.toFixed(1)}, ${ly.toFixed(1)})">
+            <rect x="${(-labelW/2).toFixed(1)}" y="-14" width="${labelW.toFixed(1)}" height="24" rx="12" fill="#0F172A" stroke="#F59E0B" stroke-width="1.8"/>
+            <text y="2" text-anchor="middle" fill="#FEF3C7" font-size="11.5" font-weight="800">${pw.short}</text>
+          </g>
+        `;
+        pg.addEventListener('mouseenter', () => highlightOption(nid));
+        pg.addEventListener('mouseleave', () => clearOptionHighlight());
+        pg.addEventListener('click', () => {
+          if (panoCam.dragMoved) return;
+          handleExplorerClick(nid);
+        });
+        pLayer.appendChild(pg);
+      });
+
+      // Update floating HUD counters
+      document.getElementById('btn-undo').disabled = pathLog.length <= 1;
+      document.getElementById('step-count-badge').textContent = pathLog.length;
+      const doneCount = MISSIONS.filter(m => m.done).length;
+      document.getElementById('mission-count-badge').textContent = `${doneCount}/${MISSIONS.length}`;
+      renderMissionsList();
+
+      // Update Bottom Info Dock
+      document.getElementById('bottom-dock').style.borderTopColor = cur.color;
+      const titleText = last.fromName ? `${last.fromName} → ${cur.name}` : `Current Location: ${cur.name}`;
+      document.getElementById('dock-header').innerHTML = `
+        <span class="dock-title">${titleText}</span>
+        <span class="badge b-proc">${last.proc}</span>
+        <span class="badge ${cur.badge}">${cur.sphere}</span>
+      `;
+      document.getElementById('dock-step-badge').innerHTML = `<span class="badge b-role">Step ${pathLog.length}</span>`;
+      document.getElementById('dock-body').innerHTML = last.how;
+      document.getElementById('dock-actions').innerHTML = `
+        <div class="btn-group">
+          <span style="font-size:0.78rem; font-weight:800; color:var(--text-muted);">Valid Next Pathways (click on picture or here):</span>
+          ${nextIds.map(nid => `<button class="btn btn-cyan" onmouseenter="highlightOption('${nid}')" onmouseleave="clearOptionHighlight()" onclick="handleExplorerClick('${nid}')">→ ${RESERVOIRS[nid].name}</button>`).join('')}
+        </div>
+      `;
+    }
+
+    function renderMissionsList() {
+      document.getElementById('missions-list').innerHTML = MISSIONS.map(m => `
+        <div class="mission-item ${m.done ? 'done' : ''}">
+          <div class="mission-check">${m.done ? '✓' : m.id + 1}</div>
+          <div>
+            <strong>${m.title}</strong><br/>
+            <span style="color:var(--text-muted);">${m.desc}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function toggleMissionsPopover() {
+      document.getElementById('missions-popover').classList.toggle('open');
+    }
+
+    function openPathModal() {
+      document.getElementById('path-log-tbody').innerHTML = pathLog.map(r => `
+        <tr><td><strong>${r.step}</strong></td><td>${r.name}</td><td>${r.sphere}</td><td>${r.how}</td></tr>
+      `).join('');
+      document.getElementById('path-modal').classList.add('open');
+    }
+    function closePathModal() { document.getElementById('path-modal').classList.remove('open'); }
+
+    /* =========================================================================
+       CHECK YOUR UNDERSTANDING POP-UP LOGIC (SHUFFLED OPTIONS & MASTERY)
+       ========================================================================= */
+    function shuffleArray(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function initCyuState() {
+      cyuIdx = 0;
+      cyuAttempts = 0;
+      cyuFirstTryCorrect = 0;
+      cyuState = CYU_QUESTIONS.map(q => ({
+        status: 'unanswered', // 'unanswered' | 'retry' | 'mastered'
+        triedBefore: false,
+        answeredThisRound: false,
+        selectedIdx: null,
+        shuffledOptions: shuffleArray(q.options)
+      }));
+      updateCyuBadges();
+    }
+
+    function updateCyuBadges() {
+      const mastered = cyuState.filter(s => s.status === 'mastered').length;
+      const total = CYU_QUESTIONS.length;
+      const text = mastered === total ? `${mastered} / ${total} Mastered ✓` : `${mastered} / ${total} Mastered`;
+      const topB = document.getElementById('cyu-badge-top');
+      const drwB = document.getElementById('cyu-badge-drawer');
+      const modB = document.getElementById('cyu-modal-mastery');
+      if (topB) topB.textContent = text;
+      if (drwB) drwB.textContent = text;
+      if (modB) modB.textContent = text;
+    }
+
+    function openCyuModal() {
+      document.getElementById('cyu-modal').classList.add('open');
+      renderCyuModal();
+    }
+
+    function closeCyuModal() {
+      document.getElementById('cyu-modal').classList.remove('open');
+    }
+
+    function resetCyuQuiz() {
+      initCyuState();
+      renderCyuModal();
+    }
+
+    function jumpToCyu(index) {
+      const st = cyuState[index];
+      // If clicking an amber 'retry' pill that already showed feedback, reshuffle for a fresh attempt!
+      if (st.status === 'retry' && st.answeredThisRound) {
+        st.answeredThisRound = false;
+        st.selectedIdx = null;
+        st.shuffledOptions = shuffleArray(CYU_QUESTIONS[index].options);
+      }
+      cyuIdx = index;
+      renderCyuModal();
+    }
+
+    function retryMissedQuestions() {
+      const firstMissed = cyuState.findIndex(s => s.status !== 'mastered');
+      if (firstMissed === -1) return;
+      cyuState.forEach((st, i) => {
+        if (st.status !== 'mastered') {
+          st.answeredThisRound = false;
+          st.selectedIdx = null;
+          st.shuffledOptions = shuffleArray(CYU_QUESTIONS[i].options);
+        }
+      });
+      cyuIdx = firstMissed;
+      renderCyuModal();
+    }
+
+    function selectCyuOption(optIdx) {
+      const st = cyuState[cyuIdx];
+      if (st.answeredThisRound) return;
+
+      st.answeredThisRound = true;
+      st.selectedIdx = optIdx;
+      cyuAttempts++;
+
+      const chosen = st.shuffledOptions[optIdx];
+      if (chosen.correct) {
+        if (!st.triedBefore) cyuFirstTryCorrect++;
+        st.status = 'mastered';
+      } else {
+        st.status = 'retry';
+      }
+      st.triedBefore = true;
+      updateCyuBadges();
+      renderCyuModal();
+    }
+
+    function renderCyuModal() {
+      const q = CYU_QUESTIONS[cyuIdx];
+      const st = cyuState[cyuIdx];
+      const letters = ['A', 'B', 'C', 'D'];
+      const masteredCount = cyuState.filter(s => s.status === 'mastered').length;
+      const total = CYU_QUESTIONS.length;
+      const allMastered = masteredCount === total;
+      const hasRetry = cyuState.some(s => s.status === 'retry');
+
+      // Progress bar & stats
+      document.getElementById('cyu-bar-fill').style.width = `${(masteredCount / total) * 100}%`;
+      const acc = cyuAttempts > 0 ? Math.round((cyuFirstTryCorrect / total) * 100) : 0;
+      document.getElementById('cyu-stats').textContent = `Attempts: ${cyuAttempts} | First-Try: ${cyuFirstTryCorrect}/${total} (${acc}%)`;
+
+      // Tracker Pills
+      document.getElementById('cyu-pills').innerHTML = cyuState.map((s, i) => {
+        const cls = [
+          'cyu-q-pill',
+          i === cyuIdx ? 'current' : '',
+          s.status === 'mastered' ? 'mastered' : '',
+          s.status === 'retry' ? 'retry' : ''
+        ].join(' ');
+        const icon = s.status === 'mastered' ? ' ✓' : (s.status === 'retry' ? ' ↻' : '');
+        return `<button class="${cls}" onclick="jumpToCyu(${i})" title="Question ${i + 1}">${i + 1}${icon}</button>`;
+      }).join('');
+
+      // Completion Banner if 8/8 Mastered
+      let html = '';
+      if (allMastered) {
+        html += `
+          <div class="cyu-complete-banner">
+            <div>
+              <strong style="font-size:1rem;">🎉 Section 2.6 Mastered! (8 / 8 Correct)</strong>
+              <div style="font-size:0.82rem; margin-top:0.15rem;">Awesome work! You mastered all carbon cycle concepts with ${cyuFirstTryCorrect}/${total} correct on your first try.</div>
+            </div>
+            <button class="btn" onclick="resetCyuQuiz()">Practice Again</button>
+          </div>
+        `;
+      }
+
+      // Question Header & Text
+      const statusBadge = st.status === 'mastered'
+        ? `<span class="badge b-bio">Mastered ✓</span>`
+        : (st.status === 'retry' ? `<span class="badge b-litho">Needs Retry ↻</span>` : `<span class="badge b-role">Question ${cyuIdx + 1} of ${total}</span>`);
+
+      html += `
+        <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+          <span class="badge b-atmo">${q.topic}</span>
+          ${statusBadge}
+        </div>
+        <div class="cyu-question-text">${cyuIdx + 1}. ${q.question}</div>
+        <div class="cyu-options">
+          ${st.shuffledOptions.map((opt, i) => {
+            let optCls = 'cyu-opt-btn';
+            let mark = letters[i];
+            if (st.answeredThisRound) {
+              if (opt.correct) { optCls += ' opt-correct'; mark = '✓'; }
+              else if (i === st.selectedIdx) { optCls += ' opt-wrong'; mark = '✗'; }
+            }
+            return `
+              <button class="${optCls}" ${st.answeredThisRound ? 'disabled' : ''} onclick="selectCyuOption(${i})">
+                <span class="cyu-opt-letter">${mark}</span>
+                <span><strong>${letters[i]}.</strong> ${opt.text}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      // Detailed Feedback Card
+      if (st.answeredThisRound) {
+        const chosen = st.shuffledOptions[st.selectedIdx];
+        const correctIdx = st.shuffledOptions.findIndex(o => o.correct);
+        const correctLetter = letters[correctIdx];
+
+        if (chosen.correct) {
+          html += `
+            <div class="cyu-feedback fb-correct">
+              <strong>✓ Correct! Question ${cyuIdx + 1} is now Mastered.</strong>
+              <div>${q.whyRight}</div>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="cyu-feedback fb-wrong">
+              <div class="fb-section-wrong">
+                <strong>✗ Why your choice (${letters[st.selectedIdx]}) isn't right:</strong><br/>
+                ${chosen.whyWrong}
+              </div>
+              <div class="fb-section-right">
+                <strong>✓ The right answer is ${correctLetter}:</strong><br/>
+                ${q.whyRight}
+              </div>
+              <div style="font-size:0.78rem; font-weight:700; color:#92400E;">
+                Tip: Click Question ${cyuIdx + 1} above or "Retry Missed Questions" below to re-answer it with shuffled choices and earn mastery!
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      document.getElementById('cyu-modal-body').innerHTML = html;
+
+      // Footer Navigation
+      document.getElementById('cyu-footer').innerHTML = `
+        <div class="btn-group">
+          <button class="btn" ${cyuIdx === 0 ? 'disabled' : ''} onclick="jumpToCyu(${cyuIdx - 1})">← Previous</button>
+          <button class="btn btn-primary" ${cyuIdx === total - 1 ? 'disabled' : ''} onclick="jumpToCyu(${cyuIdx + 1})">Next →</button>
+        </div>
+        <div class="btn-group">
+          ${hasRetry ? `<button class="btn btn-cyan" onclick="retryMissedQuestions()">↻ Retry Missed Questions</button>` : ''}
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       INITIALIZE APP (PATHWAY EXPLORER)
+       ========================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      panoCam = new SvgCamera('pano-svg', 'pano-viewport', 'pano-zoom-pct', 1200, 620);
+      buildNodesLayer();
+      initCyuState();
+      resetExplorer();
+    });
+  </script>
+</body>
+</html>
